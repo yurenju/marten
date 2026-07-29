@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>marten — IME spike (ADR-0005)</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        font: 15px/1.55 system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        -webkit-text-size-adjust: 100%;
+      }
+      h1 { font-size: 1.1rem; margin: 0 0 .25rem; }
+      .sub { color: #666; margin: 0 0 1rem; font-size: .85rem; }
+      fieldset { border: 1px solid #bbb; border-radius: 6px; margin: 0 0 1rem; padding: .6rem .8rem; }
+      legend { font-size: .8rem; color: #666; padding: 0 .3rem; }
+      label { display: block; margin: .3rem 0; }
+      #editor {
+        border: 1px solid #999;
+        border-radius: 6px;
+        padding: .6rem;
+        min-height: 8rem;
+        font-size: 17px; /* iOS zooms in on focus below 16px */
+      }
+      #editor .block { margin: 0 0 .8rem; outline: none; }
+      #editor .block:last-child { margin-bottom: 0; }
+      .mark { opacity: .45; }
+      .counters { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0; }
+      .counter { border: 1px solid #bbb; border-radius: 999px; padding: .15rem .6rem; font-size: .8rem; }
+      .counter.hit { border-color: #c00; color: #c00; font-weight: 600; }
+      #log {
+        font: 12px/1.45 ui-monospace, monospace;
+        border: 1px solid #bbb;
+        border-radius: 6px;
+        padding: .5rem;
+        height: 16rem;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .row { padding: .1rem 0; border-bottom: 1px solid #0001; }
+      .row.bad { color: #c00; font-weight: 600; }
+      .row.evt { color: #666; }
+      button { font: inherit; padding: .4rem .8rem; border-radius: 6px; }
+      details { margin-bottom: 1rem; }
+      summary { cursor: pointer; font-size: .9rem; }
+      ol { padding-left: 1.2rem; }
+    </style>
+  </head>
+  <body>
+    <h1>IME spike — ADR-0005</h1>
+    <p class="sub">
+      Temporary page; delete once the spike is settled. <strong>Must be run on a real
+      device</strong> — iOS Safari with Zhuyin/Pinyin, or Android Chrome with Gboard.
+      Desktop browsers do not reproduce what this measures.
+    </p>
+
+    <details>
+      <summary>How to run it, and what counts as a rejection</summary>
+      <p>Run every step twice: once with <strong>"redraw during composition" checked, once unchecked</strong>, and compare.</p>
+      <ol>
+        <li>Type a sentence of Chinese normally and pick candidates</li>
+        <li>Tap somewhere else mid-composition (move the caret while composing)</li>
+        <li>Scroll away mid-composition, then come back and continue</li>
+        <li>Press backspace mid-composition</li>
+        <li>Insert Chinese <strong>in the middle</strong> of existing text, not just at the end</li>
+        <li>Type a long run quickly without pausing</li>
+        <li>Use the system's autocorrect / predictive candidates</li>
+      </ol>
+      <p>
+        <strong>Rejection criteria:</strong> if "text mismatch", "duplicated characters" or
+        "compositionend not fired" happens even once <strong>with redraw unchecked</strong>,
+        then bare contenteditable is unreliable on that platform and ADR-0005 should fall
+        back to plan B (CodeMirror 6 live preview).
+      </p>
+      <p>
+        If problems appear <strong>only when redraw is checked</strong>, that is fixable:
+        it means the editor must not redraw during composition and should recompute after
+        <code>compositionend</code> instead. ADR-0005 stands.
+      </p>
+    </details>
+
+    <fieldset>
+      <legend>Conditions</legend>
+      <label><input type="checkbox" id="decorate-live" checked /> Redraw decorations during composition (what a real editor does)</label>
+      <label><input type="checkbox" id="restore-caret" checked /> Restore the caret after each redraw</label>
+    </fieldset>
+
+    <div id="editor" contenteditable="true" spellcheck="false"></div>
+
+    <div class="counters" id="counters"></div>
+
+    <p>
+      <button type="button" id="copy">Copy log</button>
+      <button type="button" id="clear">Clear</button>
+    </p>
+
+    <div id="log"></div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
