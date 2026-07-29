@@ -33,11 +33,13 @@ marten 大部分的風險邏輯都是純函式，很適合這個循環：markdow
 
 ### 跑 Playwright
 
-本機 **不能** 執行 `npx playwright install`——`cdn.playwright.dev` 被出口白名單擋掉（tinyproxy 回 403）。改用本機既有的官方 image，容器內完全不需要對外網路：
+本機 **不能** 執行 `npx playwright install`——`cdn.playwright.dev` 被出口白名單擋掉（tinyproxy 回 403）。改用本機既有的官方 image，容器內完全不需要對外網路。包裝在 [`scripts/playwright.sh`](./scripts/playwright.sh) 裡：
 
 ```bash
-docker run --rm -v "$PWD:/work" -w /work -e HOME=/work -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright mcr.microsoft.com/playwright:v1.61.1-noble npx playwright test
+npm run test:e2e
 ```
+
+參數會原樣傳給 `playwright test`，例如 `npm run test:e2e -- -g "spike"`。
 
 三個會浪費你半小時的坑：
 

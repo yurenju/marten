@@ -19,6 +19,6 @@
 
 - **base path 是 `/marten/`**（除非之後綁自訂網域）。這一條同時綁住三個地方，改動時必須一起改：打包工具的 base、service worker 的註冊路徑與 scope（scope 無法超出 `/marten/`）、以及 OAuth 註冊的 `redirect_uri`（必須是含路徑的完整 URL）。
 - **無法設定回應標頭。** GitHub Pages 不讓你加自訂 header，因此 CSP 只能靠 `<meta http-equiv>`（表達力有限，例如 `frame-ancestors` 無效），COOP / COEP 完全無法設定。任何需要 cross-origin isolation 的方案（例如 `SharedArrayBuffer`）在這個部署形態下不可行。
-- **深層連結會 404。** GitHub Pages 沒有 rewrite 規則，`/marten/notes/foo` 這種路徑直接回 404。要嘛放一份 `404.html` 當 SPA fallback，要嘛改用 hash 路由。這個選擇要在路由實作之前決定。
+- **路由用 hash。** GitHub Pages 沒有 rewrite 規則，`/marten/notes/foo` 這種路徑會直接回 404。另一個做法是放一份 `404.html` 當 SPA fallback，但那會讓首次載入真的回傳 HTTP 404 狀態碼，與 service worker 的 navigation fallback 交互作用難以除錯，還會有一次閃爍。hash 路由在靜態主機上零設定，也消掉「本機正常、部署後 404」這一整類 bug。marten 是個人筆記 PWA，深層連結分享不是核心情境，這個取捨很划算。OAuth 的 `redirect_uri` 仍是乾淨路徑（`/marten/`），因為授權碼是走 query string 回來的，與 fragment 不衝突。
 - **HTTPS 由 GitHub 提供**，PWA 的傳輸層前提自動滿足。
 - 需要 `.nojekyll`，否則以 `_` 開頭的檔案與目錄不會被服務。

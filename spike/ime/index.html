@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>marten — IME spike (ADR-0005)</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        font: 15px/1.55 system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        -webkit-text-size-adjust: 100%;
+      }
+      h1 { font-size: 1.1rem; margin: 0 0 .25rem; }
+      .sub { color: #666; margin: 0 0 1rem; font-size: .85rem; }
+      fieldset { border: 1px solid #bbb; border-radius: 6px; margin: 0 0 1rem; padding: .6rem .8rem; }
+      legend { font-size: .8rem; color: #666; padding: 0 .3rem; }
+      label { display: block; margin: .3rem 0; }
+      #editor {
+        border: 1px solid #999;
+        border-radius: 6px;
+        padding: .6rem;
+        min-height: 8rem;
+        font-size: 17px; /* iOS 低於 16px 會在聚焦時自動縮放 */
+      }
+      #editor .block { margin: 0 0 .8rem; outline: none; }
+      #editor .block:last-child { margin-bottom: 0; }
+      .mark { opacity: .45; }
+      .counters { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0; }
+      .counter { border: 1px solid #bbb; border-radius: 999px; padding: .15rem .6rem; font-size: .8rem; }
+      .counter.hit { border-color: #c00; color: #c00; font-weight: 600; }
+      #log {
+        font: 12px/1.45 ui-monospace, monospace;
+        border: 1px solid #bbb;
+        border-radius: 6px;
+        padding: .5rem;
+        height: 16rem;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .row { padding: .1rem 0; border-bottom: 1px solid #0001; }
+      .row.bad { color: #c00; font-weight: 600; }
+      .row.evt { color: #666; }
+      button { font: inherit; padding: .4rem .8rem; border-radius: 6px; }
+      details { margin-bottom: 1rem; }
+      summary { cursor: pointer; font-size: .9rem; }
+      ol { padding-left: 1.2rem; }
+    </style>
+  </head>
+  <body>
+    <h1>IME spike — ADR-0005</h1>
+    <p class="sub">
+      這頁是暫時的，驗證完就刪。<strong>必須用實機開</strong>——iOS Safari 的注音／拼音，
+      或 Android Chrome 的 Gboard。桌面瀏覽器測不到要測的東西。
+    </p>
+
+    <details>
+      <summary>怎麼測，以及什麼結果算否決</summary>
+      <p>下面每一項都做兩次：<strong>「組字期間重繪」勾起來一次、取消一次</strong>，比較差異。</p>
+      <ol>
+        <li>正常打一段中文，選字，確認送出的字正確</li>
+        <li>組字組到一半，用手指點到別的位置（組字中移動游標）</li>
+        <li>組字組到一半往上捲動，再回來繼續</li>
+        <li>組字組到一半按退格</li>
+        <li>在既有文字的<strong>中間</strong>插入中文，不要只在行尾打</li>
+        <li>連續快速輸入一整句不停頓</li>
+        <li>用系統的自動選字／聯想詞</li>
+      </ol>
+      <p>
+        <strong>否決條件</strong>：勾掉重繪時仍出現任何一次「文字不符」「字元重複」或
+        「compositionend 未觸發」，代表裸的 contenteditable 在這個平台上就不可靠，
+        ADR-0005 應改走 plan B（CodeMirror 6 live preview）。
+      </p>
+      <p>
+        若只有在<strong>勾起重繪時</strong>才出問題，那是可解的——代表要避免在組字期間重繪，
+        改成 <code>compositionend</code> 之後才重算，ADR-0005 維持不變。
+      </p>
+    </details>
+
+    <fieldset>
+      <legend>條件</legend>
+      <label><input type="checkbox" id="decorate-live" checked /> 組字期間重繪 decoration（模擬真實編輯器）</label>
+      <label><input type="checkbox" id="restore-caret" checked /> 重繪後嘗試還原游標</label>
+    </fieldset>
+
+    <div id="editor" contenteditable="true" spellcheck="false"></div>
+
+    <div class="counters" id="counters"></div>
+
+    <p>
+      <button type="button" id="copy">複製記錄</button>
+      <button type="button" id="clear">清除</button>
+    </p>
+
+    <div id="log"></div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
