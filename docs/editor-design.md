@@ -31,6 +31,10 @@ link vs inline link——AST 都不記得原本用的是哪一種。
 只是匯入匯出格式，從一開始就沒有「保持位元組穩定」的約束。Obsidian 選了 live preview（游標所在行露
 出語法符號，這正是 ADR-0005 的 plan B）。
 
+> **實作註記。** 底下提到 remark 的地方以 [ADR-0009](./adr/0009-hand-written-block-scanner-instead-of-remark.md)
+> 為準：實際用的是一個手寫的 block scanner。理由正是這份文件講的那個 tiling 問題——remark 的節點
+> position 不涵蓋 block 間的空白，補回去的邏輯才是難的部分，而那部分無論如何都得自己寫。
+
 ## 模型：原始字串為真相 + 位置映射
 
 既然 rendering 自己寫，就不接受「AST 即文件模型」這個前提。把關係反過來：
