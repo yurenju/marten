@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A superseded run tells you nothing useful, so cancel it and keep the latest.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The fast layer: pure functions, no browser. Block scanning, dirty boundaries, the
+  # splice, the three-way merge, the filename sanitizer (AGENTS.md).
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  # The browser layer, in the same image the repo uses locally.
+  #
+  # The image tag and `@playwright/test` in package.json must move together: the image
+  # ships one chromium build and only the matching package version will use it. Bumping
+  # one alone means either a version mismatch here or a download attempt that fails on a
+  # machine where cdn.playwright.dev is blocked (AGENTS.md).
+  e2e:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      # No setup-node here: the image already ships Node 24, the same major the unit job
+      # and the deploy build use. Installing another one would only add a way to differ.
+      - run: npm ci
+      # Browsers come from the image, never from a download.
+      - run: npx playwright test
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            test-results/
+            artifacts/
+          retention-days: 7

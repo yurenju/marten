@@ -1,3 +1,5 @@
+import { scanBlocks } from './parse'
+
 /**
  * A Block is a contiguous range of the source string.
  *
@@ -16,30 +18,14 @@ export type Block = {
   readonly dirty: boolean
 }
 
-const BLANK_LINES = /\n(?:[ \t]*\n)+/g
-
 /**
  * Split a source string into blocks that tile it completely.
  *
- * Splitting on blank lines is a placeholder — this will be replaced by markdown parser
- * node boundaries. When it is, the invariant tests in blocks.test.ts must keep passing.
+ * The markdown-aware scanner lives in parse.ts, which also classifies each block; this
+ * is the view of it that only cares about the ranges and the tiling invariant.
  */
 export function splitBlocks(source: string): Block[] {
-  if (source === '') return []
-
-  const blocks: Block[] = []
-  let pos = 0
-
-  BLANK_LINES.lastIndex = 0
-  for (let m = BLANK_LINES.exec(source); m !== null; m = BLANK_LINES.exec(source)) {
-    const end = m.index + m[0].length
-    blocks.push({ start: pos, end, dirty: false })
-    pos = end
-  }
-
-  if (pos < source.length) blocks.push({ start: pos, end: source.length, dirty: false })
-
-  return blocks
+  return scanBlocks(source)
 }
 
 /**
