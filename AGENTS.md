@@ -43,6 +43,8 @@ marten 大部分的風險邏輯都是純函式，很適合這個循環：markdow
 
 **不要用 Playwright 當紅綠循環的驅動**。瀏覽器測試留給那些真的需要瀏覽器的行為。
 
+兩層都跑在 CI（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)），PR 與 main 都會觸發。e2e 用 [`e2e/drive-stub.ts`](./e2e/drive-stub.ts) 假造 Drive API，所以 CI 不需要帳號、不需要對 `api.wspc.ai` 連線。
+
 ### 跑 Playwright
 
 本機 **不能** 執行 `npx playwright install`——`cdn.playwright.dev` 被出口白名單擋掉（tinyproxy 回 403）。改用本機既有的官方 image，容器內完全不需要對外網路。包裝在 [`scripts/playwright.sh`](./scripts/playwright.sh) 裡：
@@ -55,7 +57,7 @@ npm run test:e2e
 
 三個會浪費你半小時的坑：
 
-1. **版本必須對齊。** image 內是 `chromium-1228`，對應 `@playwright/test@1.61.1`。npm 預設會裝到更新的版本，而它會去下載一個抓不到的 chromium。套件在 host 裝（npm registry 是通的），瀏覽器用 image 內建的。升級 Playwright 時 image 要一起換。
+1. **版本必須對齊。** image 內是 `chromium-1228`，對應 `@playwright/test@1.61.1`。npm 預設會裝到更新的版本，而它會去下載一個抓不到的 chromium。套件在 host 裝（npm registry 是通的），瀏覽器用 image 內建的。升級 Playwright 時 image 要一起換——**`.github/workflows/ci.yml` 裡也釘著同一個 image tag，三處要同時改**。
 2. **不要加 `--user`。** 這台的 docker 是 rootless 模式，host 的 uid 已經映射成容器內的 root。加了 `--user $(id -u):$(id -g)` 反而會映射到沒有權限的 subuid，直接 `EACCES`。不加的話產出的檔案在 host 上就是正確的擁有者。
 3. **容器裡的表單元件字型跟真實手機不同。** `<button>` 這類元件不繼承 body 的 font stack，會掉到一個 CJK 字距不對的 fallback，中文字會重疊。內文渲染正常。所以整頁的 screenshot diff 會有假陽性——視覺回歸要嘛明確指定表單元件的 font-family，要嘛只比對關鍵區域。
 
