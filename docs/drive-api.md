@@ -136,3 +136,21 @@ email、calendar、todo、billing 都有 root 權限。
 
 依 wspc 的 `llms-todo.txt`：access token TTL 15 分鐘，refresh token 每次輪替（舊的立即失效）。
 OAuth 端點在 `/auth/oauth/...` 而非 `/oauth/...`，且請求為 JSON 而非 form-urlencoded。
+
+### Device code flow（marten 用的那條，ADR-0010）
+
+三個端點，全部是 JSON：
+
+| 步驟 | 請求 | 回應 |
+| --- | --- | --- |
+| 註冊 | `POST /auth/oauth/register`，`grant_types: ["urn:ietf:params:oauth:grant-type:device_code", "refresh_token"]`、`redirect_uris: ["urn:ietf:wg:oauth:2.0:oob"]`、`token_endpoint_auth_method: "none"` | `201` + `client_id` |
+| 發碼 | `POST /auth/oauth/device`，`{ client_id, scope }` | `device_code`、`user_code`、`verification_uri`、`verification_uri_complete`、`expires_in`（實測 600）、`interval`（實測 5） |
+| 輪詢 | `POST /auth/oauth/token`，`grant_type: "urn:ietf:params:oauth:grant-type:device_code"` + `device_code` + `client_id` | `200` + token，或 `400` + `error` |
+
+輪詢的 `error` 值：`authorization_pending`（繼續等）、`slow_down`（間隔 +5 秒後繼續）、
+`expired_token`、`access_denied`。**用當下的間隔重新排程，不要用固定的 `setInterval`**，否則
+`slow_down` 等於沒有作用。
+
+核准頁在 `app.wspc.ai/device`（與 API 不同主機，只有使用者的瀏覽器會去），頁面上會顯示註冊時
+給的 `client_name` 與 `user_code` 供比對。撤銷用 `POST /auth/oauth/revoke`，`{ token, client_id }`，
+access 與 refresh token 都吃。

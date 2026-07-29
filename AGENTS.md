@@ -10,7 +10,7 @@ markdown files with desktop Obsidian.
 
 - **TypeScript + React。** 唯一的例外是編輯器本體，它是 React 掛載後永不重繪的孤島，詳見 ADR-0008。
 - **純靜態網頁。** 沒有 backend、沒有 SSR、沒有建置期以外的伺服器邏輯。這是可行的，因為 `api.wspc.ai` 的 CORS 全開（ADR-0006）。
-- **部署在 GitHub Pages。** base path 是 `/marten/`，它同時綁住打包工具的 base、service worker 的 scope、以及 OAuth 的 `redirect_uri`——改一個就要三個一起改。GitHub Pages 不能設回應標頭，深層連結會 404，細節見 ADR-0006。
+- **部署在 GitHub Pages。** base path 是 `/marten/`，它同時綁住打包工具的 base 與 service worker 的 scope——改一個就要兩個一起改。登入不再牽涉其中：device code flow 沒有 `redirect_uri`，client 註冊與部署位置無關（ADR-0010）。GitHub Pages 不能設回應標頭，深層連結會 404，細節見 ADR-0006。
 
 ## 撰寫語言
 

@@ -20,6 +20,13 @@ const CORS = {
 
 export type StubFile = { text: string; entryVersion: number; updatedAt?: string }
 
+/** What the stubbed device flow hands out, so a test can assert on the exact strings. */
+export const DEVICE = {
+  userCode: 'CKBT-FKRH',
+  verificationUri: 'https://app.wspc.ai/device',
+  verificationUriComplete: 'https://app.wspc.ai/device?user_code=CKBT-FKRH',
+}
+
 export type DriveStub = {
   files: Map<string, StubFile>
   writes: { path: string; text: string; expected: string | null }[]
@@ -31,9 +38,24 @@ export type DriveStub = {
    * already running.
    */
   setOffline: (offline: boolean) => void
+  /** Approve the pending device login, as the user would on `app.wspc.ai`. */
+  approveDevice: () => void
 }
 
-export async function stubDrive(page: Page, initial: Record<string, string>): Promise<DriveStub> {
+export type StubOptions = {
+  /**
+   * Default true: seed a session so a test can get straight to the Drive behaviour it is
+   * about. Set false to exercise the device flow itself (ADR-0010).
+   */
+  signedIn?: boolean
+}
+
+export async function stubDrive(
+  page: Page,
+  initial: Record<string, string>,
+  options: StubOptions = {},
+): Promise<DriveStub> {
+  const signedIn = options.signedIn ?? true
   const files = new Map<string, StubFile>(
     Object.entries(initial).map(([path, text]) => [path, { text, entryVersion: 1 }]),
   )
@@ -46,21 +68,29 @@ export async function stubDrive(page: Page, initial: Record<string, string>): Pr
     setOffline: (value: boolean) => {
       offline = value
     },
+    approveDevice: () => {
+      approved = true
+    },
   }
   let pendingConflict: string | null = null
   let offline = false
+  let approved = false
 
-  // A session that is already signed in: the OAuth redirect itself leaves the page, so it
-  // is out of scope for a browser test.
   await page.addInitScript(
-    ([libraryId]) => {
-      localStorage.setItem(
-        'marten.auth.tokens',
-        JSON.stringify({ accessToken: 'test-token', refreshToken: 'test-refresh', expiresAt: Date.now() + 3_600_000 }),
-      )
+    ([libraryId, seedSession]) => {
+      if (seedSession === 'yes') {
+        localStorage.setItem(
+          'marten.auth.tokens',
+          JSON.stringify({
+            accessToken: 'test-token',
+            refreshToken: 'test-refresh',
+            expiresAt: Date.now() + 3_600_000,
+          }),
+        )
+      }
       localStorage.setItem('marten.library', JSON.stringify(libraryId))
     },
-    [LIBRARY_ID],
+    [LIBRARY_ID, signedIn ? 'yes' : 'no'],
   )
 
   await page.route('https://api.wspc.ai/**', async (route: Route) => {
@@ -80,6 +110,46 @@ export async function stubDrive(page: Page, initial: Record<string, string>): Pr
 
     const json = (body: unknown, status = 200): Promise<void> =>
       route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+    // --- auth (ADR-0010) ---------------------------------------------------
+    // The approval itself happens on app.wspc.ai, which no test ever loads; `approveDevice`
+    // stands in for the user tapping the button there.
+
+    if (url.pathname === '/.well-known/oauth-authorization-server') {
+      await json({
+        device_authorization_endpoint: 'https://api.wspc.ai/auth/oauth/device',
+        token_endpoint: 'https://api.wspc.ai/auth/oauth/token',
+        registration_endpoint: 'https://api.wspc.ai/auth/oauth/register',
+      })
+      return
+    }
+
+    if (url.pathname === '/auth/oauth/register') {
+      await json({ client_id: 'client_01TESTTESTTESTTESTTEST' })
+      return
+    }
+
+    if (url.pathname === '/auth/oauth/device') {
+      await json({
+        device_code: 'test-device-code',
+        user_code: DEVICE.userCode,
+        verification_uri: DEVICE.verificationUri,
+        verification_uri_complete: DEVICE.verificationUriComplete,
+        expires_in: 600,
+        // The live server says 5; 1 keeps the browser test off a five-second wait.
+        interval: 1,
+      })
+      return
+    }
+
+    if (url.pathname === '/auth/oauth/token') {
+      if (!approved) {
+        await json({ error: 'authorization_pending' }, 400)
+        return
+      }
+      await json({ access_token: 'test-token', refresh_token: 'test-refresh', expires_in: 900 })
+      return
+    }
 
     if (url.pathname === '/drive/libraries') {
       await json({ libraries: [{ id: LIBRARY_ID, name: '測試 Library', version: 1, file_count: files.size }] })

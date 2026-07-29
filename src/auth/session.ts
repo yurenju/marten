@@ -1,13 +1,13 @@
 import { readJson, remove, writeJson } from '../storage/local'
 import {
-  authorizeUrl,
+  DeviceFlowError,
+  awaitDeviceToken,
   discover,
-  exchangeCode,
   refreshTokens,
   register,
+  startDeviceAuthorization,
   type AuthorizationServer,
 } from './oauth'
-import { codeChallenge, randomState, randomVerifier } from './pkce'
 
 type Tokens = {
   readonly accessToken: string
@@ -16,12 +16,19 @@ type Tokens = {
   readonly expiresAt: number
 }
 
-type PendingLogin = { readonly verifier: string; readonly state: string }
+/**
+ * The registration is cached, but only for the grant it was made under. A client
+ * registered for the redirect-based grant marten used before ADR-0010 cannot start a
+ * device flow, and a stale one in localStorage would otherwise fail every login on an
+ * upgraded install with no way for the user to clear it.
+ */
+type Registration = { readonly id: string; readonly grant: 'device_code' }
 
 const TOKENS_KEY = 'auth.tokens'
 const CLIENT_KEY = 'auth.client'
-const PENDING_KEY = 'auth.pending'
 const LOCK_KEY = 'auth.refreshing'
+/** Left behind by the redirect flow ADR-0010 replaced. */
+const LEGACY_PENDING_KEY = 'auth.pending'
 
 /** Access tokens last 15 minutes; refresh a minute early rather than on a 401. */
 const EARLY_REFRESH_MS = 60_000
@@ -46,70 +53,70 @@ export function isSignedIn(): boolean {
   return tokens() !== null
 }
 
-/**
- * The redirect target, and the one string that has to agree with three other places:
- * the bundler's `base`, the service worker scope, and the registered `redirect_uri`
- * (ADR-0006). Hash routing keeps the path clean — the authorization code comes back in
- * the query string, which does not collide with the fragment.
- */
-export function redirectUri(): string {
-  return new URL(import.meta.env.BASE_URL, location.origin).toString()
-}
-
 async function clientId(server: AuthorizationServer): Promise<string> {
-  const uri = redirectUri()
-  const cached = readJson<{ id: string; redirectUri: string } | null>(CLIENT_KEY, null)
-  if (cached && cached.redirectUri === uri) return cached.id
+  const cached = readJson<Registration | null>(CLIENT_KEY, null)
+  if (cached?.grant === 'device_code') return cached.id
 
-  const id = await register(server, uri)
-  writeJson(CLIENT_KEY, { id, redirectUri: uri })
+  const id = await register(server)
+  writeJson(CLIENT_KEY, { id, grant: 'device_code' } satisfies Registration)
   return id
 }
 
-/** Leaves the page: full-page redirect to the authorization server. */
-export async function signIn(): Promise<void> {
+/**
+ * A login in progress: what to show the user, and a promise for the part they do on
+ * another screen.
+ *
+ * The two halves are deliberately separate. The user code has to be on screen *while*
+ * polling happens — that is the whole shape of a device flow — so the call that starts
+ * the login cannot be the call that waits for it.
+ */
+export type DeviceLogin = {
+  /** Show this. The user checks it against the code on the approval page. */
+  readonly userCode: string
+  readonly verificationUri: string
+  /** The approval page with the code already filled in. */
+  readonly verificationUriComplete: string
+  /** Epoch milliseconds; after this the code is dead and the flow has to restart. */
+  readonly expiresAt: number
+  /** Resolves once tokens are stored. Rejects with a DeviceFlowError otherwise. */
+  readonly approved: Promise<void>
+  cancel(): void
+}
+
+/**
+ * Start a device login. Nothing about this navigates away from the page — the editor,
+ * any draft, and the scroll position all survive it (ADR-0010).
+ */
+export async function beginDeviceLogin(): Promise<DeviceLogin> {
+  remove(LEGACY_PENDING_KEY)
+
   const server = await discover()
   const id = await clientId(server)
-  const verifier = randomVerifier()
-  const state = randomState()
+  const authorization = await startDeviceAuthorization(server, id)
+  const expiresAt = Date.now() + authorization.expiresIn * 1000
 
-  writeJson(PENDING_KEY, { verifier, state } satisfies PendingLogin)
-  location.assign(authorizeUrl(server, { clientId: id, redirectUri: redirectUri(), challenge: await codeChallenge(verifier), state }))
+  const controller = new AbortController()
+  const approved = awaitDeviceToken(
+    server,
+    { deviceCode: authorization.deviceCode, clientId: id, interval: authorization.interval, expiresAt },
+    { signal: controller.signal },
+  ).then((response) => {
+    store(response.access_token, response.refresh_token ?? null, response.expires_in)
+  })
+
+  return {
+    userCode: authorization.userCode,
+    verificationUri: authorization.verificationUri,
+    verificationUriComplete: authorization.verificationUriComplete,
+    expiresAt,
+    approved,
+    cancel: () => controller.abort(),
+  }
 }
 
 export function signOut(): void {
   remove(TOKENS_KEY)
   announce()
-}
-
-/**
- * Finish a login if this page load is the redirect back. Returns true if it was.
- *
- * The code and state are stripped from the URL afterwards so a reload — or a stray
- * bookmark — does not replay a spent authorization code.
- */
-export async function completeSignIn(): Promise<boolean> {
-  const params = new URLSearchParams(location.search)
-  const code = params.get('code')
-  const state = params.get('state')
-  if (code === null) return false
-
-  const pending = readJson<PendingLogin | null>(PENDING_KEY, null)
-  remove(PENDING_KEY)
-  history.replaceState(null, '', location.pathname + location.hash)
-
-  if (!pending || pending.state !== state) throw new Error('login state did not match; start again')
-
-  const server = await discover()
-  const response = await exchangeCode(server, {
-    code,
-    verifier: pending.verifier,
-    clientId: await clientId(server),
-    redirectUri: redirectUri(),
-  })
-
-  store(response.access_token, response.refresh_token ?? null, response.expires_in)
-  return true
 }
 
 function store(accessToken: string, refreshToken: string | null, expiresIn = 900): void {
@@ -129,7 +136,7 @@ let inFlight: Promise<string> | null = null
  * Refresh tokens rotate — using one invalidates it immediately — so two concurrent
  * refreshes destroy each other's credentials and log the user out. Phones make that
  * likely: several tabs, all frozen and thawed together. Hence the promise that
- * de-duplicates within a tab and the lock that de-duplicates across them (ADR-0006).
+ * de-duplicates within a tab and the lock that de-duplicates across them (ADR-0010).
  */
 export async function accessToken(): Promise<string> {
   const current = tokens()
@@ -179,3 +186,5 @@ async function waitForAnotherTab(): Promise<string | null> {
   }
   return null
 }
+
+export { DeviceFlowError }
