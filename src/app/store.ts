@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { completeSignIn, isSignedIn, onSessionChange, signOut } from '../auth/session'
+import { isSignedIn, onSessionChange, signOut } from '../auth/session'
 import { DriveError, type FileEntry, type Library } from '../drive/types'
 import { recentNotes } from '../library/tree'
 import { loadPins, savePins, togglePin as toggled } from '../sync/pins'
@@ -79,16 +79,18 @@ export async function bootstrap(): Promise<void> {
     void refresh()
   })
   window.addEventListener('offline', () => set({ online: false }))
+  // The device flow finishes without a page load (ADR-0010), so the session going from
+  // absent to present is a transition this store has to react to, not just a startup
+  // condition. Moving to `starting` first keeps a token refresh landing mid-open from
+  // starting a second one.
   onSessionChange(() => {
-    if (!isSignedIn()) set({ phase: 'signed-out' })
+    if (!isSignedIn()) {
+      set({ phase: 'signed-out' })
+    } else if (state.phase === 'signed-out') {
+      set({ phase: 'starting' })
+      void openLibrary()
+    }
   })
-
-  try {
-    await completeSignIn()
-  } catch (error) {
-    set({ phase: 'error', error: message(error) })
-    return
-  }
 
   if (!isSignedIn()) {
     set({ phase: 'signed-out' })

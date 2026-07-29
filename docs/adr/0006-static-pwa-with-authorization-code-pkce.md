@@ -1,5 +1,11 @@
 # 部署成固定 origin 的靜態 PWA，auth 走 authorization_code + PKCE
 
+> **登入的部分已被 [ADR-0010](./0010-login-via-device-code-flow.md) 取代。** 底下關於
+> authorization_code + PKCE、redirect_uri、以及「base path 綁住三個地方」的記述都不再成立
+> ——現在是兩個，因為 device flow 沒有 redirect_uri。其餘（靜態 PWA、GitHub Pages 的約束、
+> hash 路由、token TTL 與 refresh 輪替）仍然有效。下面「Considered Options」裡否決 device
+> flow 的那段留著不改，它是這個決定為什麼要被推翻的紀錄。
+
 部署成 GitHub Pages 上的純靜態站，並做成可安裝的 PWA。登入走 OAuth 2.1 authorization_code + PKCE（`S256`）整頁 redirect，以 RFC 7591 動態註冊自己的 origin 為 redirect_uri。不需要自己的 backend，也沒有任何建置期以外的伺服器邏輯。
 
 ## Considered Options

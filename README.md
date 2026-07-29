@@ -10,7 +10,7 @@ Obsidian 的手機版，不是 Obsidian。因為有第二個寫入者持續在�
 
 v1 已實作：登入、瀏覽、搜尋、編輯、存檔、衝突處理、離線。
 
-- **登入**：OAuth 2.1 authorization_code + PKCE、動態註冊，純前端無 backend
+- **登入**：OAuth 2.1 device code flow、動態註冊，純前端無 backend。看碼、開授權頁核准，登入過程不會離開頁面
 - **導航**：資料夾 drill-down、最近修改、釘選、檔名子字串搜尋（不經分詞器，中文照樣搜得到）
 - **編輯**：自己寫的完全 WYSIWYG 編輯器，游標所在行也不露出 markdown 語法符號
 - **存檔**：整檔覆寫 + `expected_entry_version`；409 時做保守的 block 三方合併，不確定就寫衝突副本
@@ -28,7 +28,7 @@ v1 已實作：登入、瀏覽、搜尋、編輯、存檔、衝突處理、離�
 ## 文件
 
 - [`CONTEXT.md`](./CONTEXT.md) — 領域詞彙
-- [`docs/adr/`](./docs/adr/) — 架構決定（9 篇）
+- [`docs/adr/`](./docs/adr/) — 架構決定（10 篇）
 - [`docs/editor-design.md`](./docs/editor-design.md) — 編輯器的文件模型
 - [`docs/drive-api.md`](./docs/drive-api.md) — Drive API 盤點
 - [`AGENTS.md`](./AGENTS.md) — 技術選型與開發慣例
@@ -44,7 +44,7 @@ npm run build
 ```
 
 TypeScript + React，純靜態網頁，部署在 GitHub Pages。沒有 backend——`api.wspc.ai` 的 CORS
-全開，瀏覽器可以直接打，OAuth 走 authorization_code + PKCE 的 public client。
+全開，瀏覽器可以直接打，OAuth 是走 device code flow 的 public client（ADR-0010）。
 
 開發採 TDD。測試分兩層：解析、合併、序列化這些純函式跑在 host 上（一秒內），編輯器互動與版面跑在
 Playwright。瀏覽器測試用 [`e2e/drive-stub.ts`](./e2e/drive-stub.ts) 假造 Drive API，不需要帳號

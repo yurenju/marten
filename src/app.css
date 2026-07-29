@@ -215,7 +215,8 @@ a {
 
 /* --- buttons ------------------------------------------------------------ */
 
-button {
+button,
+a.primary {
   padding: 0.55rem 0.9rem;
   border: 1px solid var(--line);
   border-radius: 0.6rem;
@@ -226,10 +227,24 @@ button:disabled {
   opacity: 0.5;
 }
 
-button.primary {
+button.primary,
+a.primary {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+  text-align: center;
+}
+
+/* The device code the user checks against the approval page (ADR-0010). It is read off
+   the screen and compared character by character, so it is set large and monospaced. */
+.user-code {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  /* The trailing letter-spacing would otherwise push the code off centre. */
+  text-indent: 0.2em;
 }
 
 button.danger {
