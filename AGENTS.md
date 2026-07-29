@@ -73,7 +73,18 @@ await page.screenshot({ path: 'artifacts/<描述性檔名>.png', fullPage: true 
 
 行動裝置版面用 `devices['Pixel 5']` 之類的 device descriptor，因為 marten 是 mobile-first——用桌面視窗截出來的圖沒有代表性。
 
-放進 PR 的方式：`gh` CLI **無法**上傳圖片到 PR 內文，所以只能二選一——在網頁介面把圖片拖進 PR 描述（GitHub 會上傳到自己的 CDN），或是把圖片提交進 repo 再用 raw URL 連結。前者比較乾淨，不會讓二進位檔進版控。
+`npm run test:e2e` 會把截圖寫進 `artifacts/`（已 gitignore）。要放進 PR 的那幾張，複製到
+`docs/screenshots/` 一起 commit，再用 raw URL 引用：
+
+```
+https://raw.githubusercontent.com/yurenju/marten/<commit-sha>/docs/screenshots/<檔名>.png
+```
+
+**URL 要釘 commit SHA，不要釘分支名。** 釘分支的話，PR 合併後分支一刪圖就死了；釘 SHA
+則永久有效。
+
+（`gh` CLI 無法上傳圖片到 PR 內文，所以不能靠它。把圖 commit 進 repo 的代價是二進位檔
+進版控，但換來 PR 內文自給自足、不需要任何人工步驟，對這個專案划算。）
 
 ## Agent skills
 
