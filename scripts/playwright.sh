@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# 在容器裡跑 Playwright。瀏覽器用 image 內建的，套件用 host 裝好的 node_modules 掛進去，
-# 所以容器完全不需要對外網路——cdn.playwright.dev 在這台被出口白名單擋住，
-# `npx playwright install` 一定會失敗。
+# Run Playwright inside a container. Browsers come from the image; the npm packages come
+# from the host's node_modules via the bind mount, so the container needs no network
+# access at all -- cdn.playwright.dev is blocked by the egress allowlist on this machine,
+# so `npx playwright install` will always fail here.
 #
-# 兩個會浪費你半小時的坑（詳見 AGENTS.md）：
+# Two traps that will cost you half an hour (see AGENTS.md):
 #
-#   1. image 內的瀏覽器是 chromium-1228，只對得上 @playwright/test 1.61.1。
-#      package.json 裡那個版本是刻意釘死的（沒有 caret），升級時 image 要一起換。
+#   1. The image ships chromium-1228, which only matches @playwright/test 1.61.1.
+#      That version is pinned exactly in package.json (no caret) on purpose. Bump the
+#      image and the package together, never one alone.
 #
-#   2. 這台的 docker 是 rootless 模式，host 的 uid 已經映射成容器內的 root。
-#      不要加 --user，加了會映射到沒有權限的 subuid 然後 EACCES。
+#   2. Docker runs rootless here, so the host uid already maps to root inside the
+#      container. Do NOT pass --user: it maps to an unprivileged subuid and everything
+#      fails with EACCES.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

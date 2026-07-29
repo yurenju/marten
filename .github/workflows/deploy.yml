@@ -10,7 +10,8 @@ permissions:
   pages: write
   id-token: write
 
-# 同時只跑一個部署，但不取消進行中的——中途取消會留下半套的 Pages 狀態。
+# One deployment at a time, but never cancel one in flight: cancelling mid-run can
+# leave GitHub Pages in a half-applied state.
 concurrency:
   group: pages
   cancel-in-progress: false

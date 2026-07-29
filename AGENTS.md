@@ -12,6 +12,18 @@ markdown files with desktop Obsidian.
 - **純靜態網頁。** 沒有 backend、沒有 SSR、沒有建置期以外的伺服器邏輯。這是可行的，因為 `api.wspc.ai` 的 CORS 全開（ADR-0006）。
 - **部署在 GitHub Pages。** base path 是 `/marten/`，它同時綁住打包工具的 base、service worker 的 scope、以及 OAuth 的 `redirect_uri`——改一個就要三個一起改。GitHub Pages 不能設回應標頭，深層連結會 404，細節見 ADR-0006。
 
+## 撰寫語言
+
+**程式碼、註解、HTML、JSON 一律用英文。** 包含識別字、字串常數、測試名稱、log 訊息、
+HTML 裡的可見文字，以及 `package.json` 這類設定檔的內容。
+
+**Markdown 文件維持中文**：`README.md`、`AGENTS.md`、`CONTEXT.md`、`docs/` 底下所有文件
+（含 ADR）。commit message 也是中文。
+
+**唯一的例外是測試資料。** marten 的語料是中文，位元組保真、字串切分、游標偏移這些
+行為必須對多位元組字元成立，所以 fixture 的內容要用中文——用英文 fixture 等於沒測到
+真正會出問題的情況。但 fixture 的變數名、測試名稱與註解仍然用英文。
+
 ## 開發方式
 
 ### TDD

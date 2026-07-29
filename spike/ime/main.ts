@@ -1,11 +1,12 @@
 /**
- * ADR-0005 的 IME spike。暫時的，驗證完連同整個 spike/ 一起刪。
+ * IME spike for ADR-0005. Temporary — delete the whole spike/ directory once settled.
  *
- * 刻意不用 React：ADR-0008 說 React 的 reconciliation 會在組字期間弄壞 contenteditable，
- * 所以如果 spike 用了 React，測出問題時分不清是瀏覽器的鍋還是 React 的鍋——而那正是這個
- * spike 要區分的東西。這裡是裸的 contenteditable 加原生 DOM 操作。
+ * Deliberately not React: ADR-0008 states that React's reconciliation corrupts
+ * contenteditable during composition. If this spike used React, a failure could not be
+ * attributed to the browser rather than to React — and telling those apart is the entire
+ * point of the spike. This is bare contenteditable plus direct DOM manipulation.
  *
- * 手機上沒有 devtools，所以所有觀測都畫在頁面上。
+ * Phones have no devtools, so every observation is rendered onto the page.
  */
 
 const editor = document.getElementById('editor') as HTMLDivElement
@@ -14,12 +15,16 @@ const countersEl = document.getElementById('counters') as HTMLDivElement
 const decorateLive = document.getElementById('decorate-live') as HTMLInputElement
 const restoreCaret = document.getElementById('restore-caret') as HTMLInputElement
 
-const INITIAL = ['在這裡打中文。', '在既有文字的**中間**插入才容易出問題。', '`inline code` 與 *斜體* 也一起測。']
+const INITIAL = [
+  'Type Chinese here.',
+  'Inserting **in the middle** of existing text is where it breaks.',
+  '`inline code` and *emphasis* are worth testing too.',
+]
 
-const counters = { mismatch: 0, duplicate: 0, aborted: 0, caretJump: 0, compositions: 0 }
+const counters = { compositions: 0, mismatch: 0, duplicate: 0, aborted: 0, caretJump: 0 }
 const lines: string[] = []
 
-// —— 記錄 ——————————————————————————————————————————————
+// --- logging ---------------------------------------------------------------
 
 function log(text: string, kind: 'evt' | 'bad' | '' = ''): void {
   const stamp = new Date().toISOString().slice(11, 23)
@@ -35,23 +40,23 @@ function log(text: string, kind: 'evt' | 'bad' | '' = ''): void {
 
 function renderCounters(): void {
   const entries: [string, number][] = [
-    ['組字次數', counters.compositions],
-    ['文字不符', counters.mismatch],
-    ['字元重複', counters.duplicate],
-    ['未觸發 end', counters.aborted],
-    ['游標跳位', counters.caretJump],
+    ['compositions', counters.compositions],
+    ['text mismatch', counters.mismatch],
+    ['duplicated', counters.duplicate],
+    ['no compositionend', counters.aborted],
+    ['caret jump', counters.caretJump],
   ]
   countersEl.replaceChildren(
     ...entries.map(([label, n]) => {
       const el = document.createElement('span')
-      el.className = n > 0 && label !== '組字次數' ? 'counter hit' : 'counter'
+      el.className = n > 0 && label !== 'compositions' ? 'counter hit' : 'counter'
       el.textContent = `${label} ${n}`
       return el
     }),
   )
 }
 
-// —— 游標 ——————————————————————————————————————————————
+// --- caret -----------------------------------------------------------------
 
 function textNodes(root: Node): Text[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -90,8 +95,8 @@ function setCaretOffset(block: HTMLElement, offset: number): void {
   }
 }
 
-// —— decoration ————————————————————————————————————————
-// 只包語法符號，textContent 必須完全不變。
+// --- decoration ------------------------------------------------------------
+// Only syntax markers get wrapped; textContent must be completely unchanged.
 
 function decorate(text: string): string {
   const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -104,7 +109,7 @@ function redraw(block: HTMLElement): void {
   if (caret !== null) setCaretOffset(block, caret)
 }
 
-// —— 組字狀態 ————————————————————————————————————————
+// --- composition state -----------------------------------------------------
 
 type Composing = {
   block: HTMLElement
@@ -138,12 +143,12 @@ function occurrences(haystack: string, needle: string): number {
 editor.addEventListener('compositionstart', () => {
   const block = activeBlock()
   if (!block) {
-    log('compositionstart：找不到所屬 block', 'bad')
+    log('compositionstart: no owning block found', 'bad')
     return
   }
   if (composing) {
     counters.aborted++
-    log('compositionstart：上一次組字沒有 compositionend 就又開始了', 'bad')
+    log('compositionstart: previous composition never ended', 'bad')
     clearTimeout(composing.timer)
   }
 
@@ -154,7 +159,7 @@ editor.addEventListener('compositionstart', () => {
     caretAtStart: caret,
     timer: window.setTimeout(() => {
       counters.aborted++
-      log('compositionend 超過 15 秒未觸發（若只是停頓可忽略）', 'bad')
+      log('compositionend not fired within 15s (ignore if you simply paused)', 'bad')
       renderCounters()
       composing = null
     }, 15_000),
@@ -169,7 +174,7 @@ editor.addEventListener('compositionupdate', (e) => {
 editor.addEventListener('compositionend', (e) => {
   const data = (e as CompositionEvent).data ?? ''
   if (!composing) {
-    log(`compositionend 但沒有對應的 compositionstart  data="${data}"`, 'bad')
+    log(`compositionend without a matching compositionstart  data="${data}"`, 'bad')
     return
   }
   clearTimeout(composing.timer)
@@ -185,11 +190,11 @@ editor.addEventListener('compositionend', (e) => {
 
   if (actual !== expected) {
     counters.mismatch++
-    log(`  文字不符\n    預期 "${expected}"\n    實際 "${actual}"`, 'bad')
+    log(`  text mismatch\n    expected "${expected}"\n    actual   "${actual}"`, 'bad')
 
     if (data && occurrences(actual, data) > occurrences(expected, data)) {
       counters.duplicate++
-      log(`  字元重複："${data}" 出現了 ${occurrences(actual, data)} 次`, 'bad')
+      log(`  duplicated: "${data}" appears ${occurrences(actual, data)} times`, 'bad')
     }
   }
 
@@ -197,10 +202,10 @@ editor.addEventListener('compositionend', (e) => {
   const caretExpected = caretAtStart + data.length
   if (caretNow !== null && caretNow !== caretExpected) {
     counters.caretJump++
-    log(`  游標跳位：預期 ${caretExpected}，實際 ${caretNow}`, 'bad')
+    log(`  caret jump: expected ${caretExpected}, actual ${caretNow}`, 'bad')
   }
 
-  // 真實編輯器會在 compositionend 之後重算一次（ADR-0005 §「block 粒度」）。
+  // A real editor recomputes once after compositionend — see ADR-0005 on block granularity.
   redraw(block)
   if (caretNow !== null) setCaretOffset(block, caretNow)
 
@@ -208,21 +213,23 @@ editor.addEventListener('compositionend', (e) => {
 })
 
 editor.addEventListener('beforeinput', (e) => {
-  log(`beforeinput  type=${(e as InputEvent).inputType}  data="${(e as InputEvent).data ?? ''}"`, 'evt')
+  const ie = e as InputEvent
+  log(`beforeinput  type=${ie.inputType}  data="${ie.data ?? ''}"`, 'evt')
 })
 
 editor.addEventListener('input', (e) => {
   const ie = e as InputEvent
   log(`input        type=${ie.inputType}  composing=${composing !== null}`, 'evt')
 
-  // 這是關鍵條件：真實編輯器會在每次輸入後重繪 decoration。
-  // 如果在組字期間這麼做，多數行動瀏覽器會壞掉——這正是要量的東西。
+  // This is the decisive condition. A real editor redraws decorations after every input;
+  // doing that during composition is what breaks most mobile browsers, and measuring it
+  // is the whole point.
   if (composing && !decorateLive.checked) return
   const block = composing?.block ?? activeBlock()
   if (block) redraw(block)
 })
 
-// —— 啟動 ——————————————————————————————————————————————
+// --- bootstrap -------------------------------------------------------------
 
 editor.replaceChildren(
   ...INITIAL.map((text) => {
@@ -243,13 +250,13 @@ document.getElementById('clear')?.addEventListener('click', () => {
 document.getElementById('copy')?.addEventListener('click', () => {
   const header = [
     `UA: ${navigator.userAgent}`,
-    `螢幕: ${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio}`,
-    `組字期間重繪: ${decorateLive.checked}  還原游標: ${restoreCaret.checked}`,
-    `統計: ${JSON.stringify(counters)}`,
+    `viewport: ${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio}`,
+    `redrawDuringComposition=${decorateLive.checked} restoreCaret=${restoreCaret.checked}`,
+    `counters: ${JSON.stringify(counters)}`,
     '',
   ].join('\n')
   void navigator.clipboard.writeText(header + lines.join('\n'))
-  log('已複製到剪貼簿')
+  log('copied to clipboard')
 })
 
 log(`UA: ${navigator.userAgent}`)

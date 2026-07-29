@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test'
 
-// 這些測試只驗證 spike 頁面本身可用。IME 行為無法在容器裡測——那必須用實機。
-// spike 刪掉時，這個檔案一起刪。
+// These only check that the spike page works. IME behaviour cannot be tested in a
+// container — that needs a real device. Delete this file when the spike goes.
 
-test('app shell 載入', async ({ page }) => {
+test('app shell loads', async ({ page }) => {
   await page.goto('./')
   await expect(page.getByRole('heading', { name: 'marten' })).toBeVisible()
 })
 
-test('spike 頁面載入且編輯區可編輯', async ({ page }) => {
+test('spike page loads and the editor is editable', async ({ page }) => {
   await page.goto('./spike/ime/')
   await expect(page.getByRole('heading', { name: /IME spike/ })).toBeVisible()
 
@@ -17,7 +17,7 @@ test('spike 頁面載入且編輯區可編輯', async ({ page }) => {
   await expect(editor.locator('.block')).toHaveCount(3)
 })
 
-test('decoration 不改變 textContent，且重繪之間游標不漂移', async ({ page }) => {
+test('decoration leaves textContent alone and the caret does not drift between redraws', async ({ page }) => {
   await page.goto('./spike/ime/')
   const block = page.locator('#editor .block').first()
 
@@ -26,18 +26,18 @@ test('decoration 不改變 textContent，且重繪之間游標不漂移', async 
   await page.keyboard.type('abc')
   const after = (await block.textContent()) ?? ''
 
-  // 每一次按鍵都會觸發一次重繪（innerHTML 整個換掉再還原游標）。
-  // 語法符號被包進 span，但那不能污染 textContent。
+  // Every keystroke triggers a redraw (innerHTML replaced, then caret restored).
+  // Syntax markers get wrapped in spans, but that must not leak into textContent.
   expect(after).not.toContain('<span')
   expect(after).not.toContain('&amp;')
   expect(after.length).toBe(before.length + 3)
 
-  // 'abc' 必須是連續且順序正確的——游標還原若失敗，會變成 'cba' 或散在各處。
+  // 'abc' must be contiguous and in order — a broken caret restore yields 'cba' or scatter.
   expect(after).toContain('abc')
   expect(after.replace('abc', '')).toBe(before)
 })
 
-test('統計列初始為零', async ({ page }) => {
+test('counters start at zero', async ({ page }) => {
   await page.goto('./spike/ime/')
   await expect(page.locator('#counters .counter.hit')).toHaveCount(0)
 })

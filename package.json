@@ -2,7 +2,7 @@
   "name": "marten",
   "version": "0.0.0",
   "private": true,
-  "description": "一個 mobile-first 的 web 筆記軟體，以 wspc Drive 作為儲存層。",
+  "description": "A mobile-first web note-taking app backed by the wspc Drive API.",
   "type": "module",
   "scripts": {
     "dev": "vite",

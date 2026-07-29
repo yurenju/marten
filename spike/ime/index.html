@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -22,7 +22,7 @@
         border-radius: 6px;
         padding: .6rem;
         min-height: 8rem;
-        font-size: 17px; /* iOS 低於 16px 會在聚焦時自動縮放 */
+        font-size: 17px; /* iOS zooms in on focus below 16px */
       }
       #editor .block { margin: 0 0 .8rem; outline: none; }
       #editor .block:last-child { margin-bottom: 0; }
@@ -52,37 +52,40 @@
   <body>
     <h1>IME spike — ADR-0005</h1>
     <p class="sub">
-      這頁是暫時的，驗證完就刪。<strong>必須用實機開</strong>——iOS Safari 的注音／拼音，
-      或 Android Chrome 的 Gboard。桌面瀏覽器測不到要測的東西。
+      Temporary page; delete once the spike is settled. <strong>Must be run on a real
+      device</strong> — iOS Safari with Zhuyin/Pinyin, or Android Chrome with Gboard.
+      Desktop browsers do not reproduce what this measures.
     </p>
 
     <details>
-      <summary>怎麼測，以及什麼結果算否決</summary>
-      <p>下面每一項都做兩次：<strong>「組字期間重繪」勾起來一次、取消一次</strong>，比較差異。</p>
+      <summary>How to run it, and what counts as a rejection</summary>
+      <p>Run every step twice: once with <strong>"redraw during composition" checked, once unchecked</strong>, and compare.</p>
       <ol>
-        <li>正常打一段中文，選字，確認送出的字正確</li>
-        <li>組字組到一半，用手指點到別的位置（組字中移動游標）</li>
-        <li>組字組到一半往上捲動，再回來繼續</li>
-        <li>組字組到一半按退格</li>
-        <li>在既有文字的<strong>中間</strong>插入中文，不要只在行尾打</li>
-        <li>連續快速輸入一整句不停頓</li>
-        <li>用系統的自動選字／聯想詞</li>
+        <li>Type a sentence of Chinese normally and pick candidates</li>
+        <li>Tap somewhere else mid-composition (move the caret while composing)</li>
+        <li>Scroll away mid-composition, then come back and continue</li>
+        <li>Press backspace mid-composition</li>
+        <li>Insert Chinese <strong>in the middle</strong> of existing text, not just at the end</li>
+        <li>Type a long run quickly without pausing</li>
+        <li>Use the system's autocorrect / predictive candidates</li>
       </ol>
       <p>
-        <strong>否決條件</strong>：勾掉重繪時仍出現任何一次「文字不符」「字元重複」或
-        「compositionend 未觸發」，代表裸的 contenteditable 在這個平台上就不可靠，
-        ADR-0005 應改走 plan B（CodeMirror 6 live preview）。
+        <strong>Rejection criteria:</strong> if "text mismatch", "duplicated characters" or
+        "compositionend not fired" happens even once <strong>with redraw unchecked</strong>,
+        then bare contenteditable is unreliable on that platform and ADR-0005 should fall
+        back to plan B (CodeMirror 6 live preview).
       </p>
       <p>
-        若只有在<strong>勾起重繪時</strong>才出問題，那是可解的——代表要避免在組字期間重繪，
-        改成 <code>compositionend</code> 之後才重算，ADR-0005 維持不變。
+        If problems appear <strong>only when redraw is checked</strong>, that is fixable:
+        it means the editor must not redraw during composition and should recompute after
+        <code>compositionend</code> instead. ADR-0005 stands.
       </p>
     </details>
 
     <fieldset>
-      <legend>條件</legend>
-      <label><input type="checkbox" id="decorate-live" checked /> 組字期間重繪 decoration（模擬真實編輯器）</label>
-      <label><input type="checkbox" id="restore-caret" checked /> 重繪後嘗試還原游標</label>
+      <legend>Conditions</legend>
+      <label><input type="checkbox" id="decorate-live" checked /> Redraw decorations during composition (what a real editor does)</label>
+      <label><input type="checkbox" id="restore-caret" checked /> Restore the caret after each redraw</label>
     </fieldset>
 
     <div id="editor" contenteditable="true" spellcheck="false"></div>
@@ -90,8 +93,8 @@
     <div class="counters" id="counters"></div>
 
     <p>
-      <button type="button" id="copy">複製記錄</button>
-      <button type="button" id="clear">清除</button>
+      <button type="button" id="copy">Copy log</button>
+      <button type="button" id="clear">Clear</button>
     </p>
 
     <div id="log"></div>

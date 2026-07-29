@@ -1,12 +1,14 @@
 /**
- * Block 是 source 字串的一段連續區間。
+ * A Block is a contiguous range of the source string.
  *
- * 最重要的不變式：**blocks 必須完整鋪滿 source，中間不能有洞**。
- * 第一個 block 從 0 開始，最後一個到 source.length 結束，且每個 block 的 end
- * 等於下一個的 start。段落之間的空行屬於前一個 block。
+ * The critical invariant: **blocks must tile the source completely, with no holes**.
+ * The first block starts at 0, the last ends at source.length, and every block's `end`
+ * equals the next block's `start`. Blank lines between paragraphs belong to the
+ * preceding block.
  *
- * 這條不變式的理由見 docs/editor-design.md：markdown parser 回報的節點位置不涵蓋
- * block 之間的空白，若直接把節點區間接起來，段落間隔會被吃掉——而且是每次存檔都發生。
+ * Why this matters (see docs/editor-design.md): markdown parsers report node positions
+ * that do NOT cover the whitespace between blocks. Concatenating node ranges directly
+ * swallows the paragraph separators — on every single save, not just for edited blocks.
  */
 export type Block = {
   readonly start: number
@@ -17,10 +19,10 @@ export type Block = {
 const BLANK_LINES = /\n(?:[ \t]*\n)+/g
 
 /**
- * 把 source 切成完整鋪滿它的 blocks。
+ * Split a source string into blocks that tile it completely.
  *
- * 目前以空行為界，是暫時的實作——之後會換成 markdown parser 的節點邊界。
- * 換掉的時候，blocks.test.ts 裡的不變式測試必須繼續通過。
+ * Splitting on blank lines is a placeholder — this will be replaced by markdown parser
+ * node boundaries. When it is, the invariant tests in blocks.test.ts must keep passing.
  */
 export function splitBlocks(source: string): Block[] {
   if (source === '') return []
@@ -41,8 +43,8 @@ export function splitBlocks(source: string): Block[] {
 }
 
 /**
- * 把 blocks 接回一個字串。乾淨的 block 直接從 source 剪貼，因此位元組必然相同；
- * 只有 dirty 的 block 才由 render 產生新內容。
+ * Reassemble blocks into a string. Clean blocks are sliced straight out of the source,
+ * so their bytes are necessarily unchanged; only dirty blocks go through `render`.
  */
 export function joinBlocks(
   blocks: readonly Block[],
@@ -52,7 +54,7 @@ export function joinBlocks(
   return blocks.map((b, i) => (b.dirty ? render(b, i) : source.slice(b.start, b.end))).join('')
 }
 
-/** blocks 是否完整鋪滿 source，中間沒有洞也沒有重疊。 */
+/** Whether the blocks tile the source completely, with no holes and no overlaps. */
 export function tilesCompletely(blocks: readonly Block[], source: string): boolean {
   if (blocks.length === 0) return source === ''
 

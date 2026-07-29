@@ -4,8 +4,8 @@ import { defineConfig } from 'vitest/config'
 
 const root = import.meta.dirname
 
-// base 綁住三個地方：打包輸出、service worker 的 scope、OAuth 的 redirect_uri。
-// 改這裡就要三個一起改。見 ADR-0006。
+// `base` pins three things at once: the build output, the service worker scope, and the
+// OAuth redirect_uri. Change it here and all three must change together. See ADR-0006.
 export default defineConfig({
   base: '/marten/',
   plugins: [react()],
@@ -13,7 +13,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(root, 'index.html'),
-        // 暫時的：ADR-0005 的 IME spike。驗證完就整個 spike/ 刪掉。
+        // Temporary: the ADR-0005 IME spike. Delete the whole spike/ tree once settled.
         'spike-ime': resolve(root, 'spike/ime/index.html'),
       },
     },
